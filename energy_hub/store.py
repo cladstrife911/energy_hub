@@ -51,7 +51,7 @@ class MeasurementStore:
             self._latest = batch
             self._measured_at = self._last_seen
             if self._on_measurement is not None:
-                self._on_measurement(self._measured_at, batch["PAPP"])
+                self._on_measurement(self._measured_at, batch["PAPP"], batch["HCHP"], batch["HCHC"])
 
     def snapshot(self):
         now = self._clock()

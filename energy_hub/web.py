@@ -26,6 +26,9 @@ def create_app(mqtt_host, mqtt_port, topic_prefix, db_path, sensecraft_token="")
     async def history(request):
         return web.json_response(power_history.last_24h(), headers={"Cache-Control": "no-store"})
 
+    async def full_history(request):
+        return web.json_response(power_history.full(), headers={"Cache-Control": "no-store"})
+
     async def sensecraft_data(request):
         headers = {**CORS, "Cache-Control": "no-store"}
         if not sensecraft.is_authorized(request.headers.get("Authorization"), sensecraft_token):
@@ -51,6 +54,7 @@ def create_app(mqtt_host, mqtt_port, topic_prefix, db_path, sensecraft_token="")
         web.get("/", index),
         web.get("/api/latest", latest),
         web.get("/api/history", history),
+        web.get("/api/history/full", full_history),
         web.get("/api/sensecraft", sensecraft_data),
         web.options("/api/sensecraft", sensecraft_preflight),
         web.get("/healthz", health),
