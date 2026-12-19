@@ -1,6 +1,6 @@
 """Rebuild complete measurements from the messages published by the ESP32.
 
-Every 5 seconds the firmware publishes one message per value under
+Every 10 seconds the firmware publishes one message per value under
 "<prefix>/TIC/", then always ends the batch with "error":
   0 = the values just sent are valid
   1 = nothing was received from the meter (no values in this batch)
@@ -14,9 +14,9 @@ log = logging.getLogger(__name__)
 FIELDS = ("HCHC", "HCHP", "IINST", "PTEC", "PAPP")
 TARIFFS = {0: "peak", 1: "off_peak"}
 
-# The ESP32 publishes every 5 s: allow for a few missed batches
-DEVICE_TIMEOUT_S = 20
-MEASUREMENT_STALE_S = 30
+# The ESP32 publishes every 10 s: allow for a few missed batches
+DEVICE_TIMEOUT_S = 40
+MEASUREMENT_STALE_S = 60
 
 
 class MeasurementStore:

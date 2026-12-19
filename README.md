@@ -40,7 +40,7 @@ Set these in a `.env` file next to `compose.yaml`:
 
 ## MQTT topics
 
-The ESP32 publishes a batch every 5 seconds, under `<prefix>/TIC/`:
+The ESP32 publishes a batch every 10 seconds, under `<prefix>/TIC/`:
 
 | Topic | Value |
 |---|---|

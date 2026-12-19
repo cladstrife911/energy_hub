@@ -15,7 +15,7 @@ class PowerHistory:
         self._clock = clock
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, isolation_level=None)  # autocommit
-        # One small write every 5 s: do not force each of them onto the disk
+        # One small write every 10 s: do not force each of them onto the disk
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=NORMAL")
         # The sum and the count are kept, so that a slot can continue after a restart
