@@ -1,0 +1,3 @@
+-r requirements.txt
+paho-mqtt==2.2.0
+pytest==9.2.0

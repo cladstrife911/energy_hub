@@ -1,0 +1,16 @@
+services:
+  energy_hub:
+    build: .
+    image: energy_hub
+    restart: unless-stopped
+    ports:
+      - "1883:1883" # MQTT: the firmware connects to this port by default
+      - "${WEB_PUBLISH_PORT:-8080}:8080" # Web UI
+    environment:
+      MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-AntoineHome}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

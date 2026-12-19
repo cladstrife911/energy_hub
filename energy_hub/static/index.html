@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Energy Hub</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f2f4f7;--card:#fff;--text:#17202b;--muted:#5b6673;--line:#dde2e8;--ok:#18794e;--warn:#9a5b00;--bad:#c02b2b}
+@media(prefers-color-scheme:dark){:root{--bg:#12161b;--card:#1b2128;--text:#e9edf2;--muted:#9aa6b3;--line:#2d3640;--ok:#4cc38a;--warn:#f0b04a;--bad:#ff7b72}}
+*{box-sizing:border-box}
+body{margin:0;padding:24px 16px;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}
+main{max-width:560px;margin:auto}
+h1{font-size:1.25rem;margin:0 0 4px}
+#status{margin:0 0 20px;font-weight:600;color:var(--muted)}
+#status.ok{color:var(--ok)}#status.warn{color:var(--warn)}#status.bad{color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px}
+.label{color:var(--muted);font-size:.9rem}
+#power{font-size:3.5rem;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+#power small{font-size:1.25rem;font-weight:500;color:var(--muted)}
+dl{margin:20px 0 0;border-top:1px solid var(--line)}
+dl div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
+dt{color:var(--muted)}dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+#time{margin:16px 0 0;color:var(--muted);font-size:.9rem}
+.stale #power,.stale dd{opacity:.5}
+</style>
+</head>
+<body>
+<main>
+<h1>Energy Hub</h1>
+<p id="status" role="status">Loading…</p>
+<section class="card" id="card">
+<div class="label">Apparent power</div>
+<div id="power">–</div>
+<dl>
+<div><dt>Current</dt><dd id="current">–</dd></div>
+<div><dt>Tariff period</dt><dd id="tariff">–</dd></div>
+<div><dt>Peak index (HP)</dt><dd id="peak">–</dd></div>
+<div><dt>Off-peak index (HC)</dt><dd id="offpeak">–</dd></div>
+</dl>
+<p id="time">No measurement received yet</p>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const TARIFFS = {peak: "Peak (HP)", off_peak: "Off-peak (HC)", unknown: "Unknown"};
+const kwh = wh => (wh / 1000).toLocaleString(undefined, {minimumFractionDigits: 3, maximumFractionDigits: 3}) + " kWh";
+
+function setStatus(text, level) {
+  if ($("status").textContent !== text) $("status").textContent = text;
+  $("status").className = level;
+}
+function ago(seconds) {
+  const s = Math.round(seconds);
+  if (s < 60) return s + " s ago";
+  if (s < 3600) return Math.floor(s / 60) + " min ago";
+  if (s < 86400) return Math.floor(s / 3600) + " h ago";
+  return Math.floor(s / 86400) + " d ago";
+}
+function show(data) {
+  const m = data.measurement;
+  if (!data.device_online) setStatus(data.last_seen ? "ESP32 disconnected" : "Waiting for the ESP32", "bad");
+  else if (!m || m.stale) setStatus("ESP32 connected, no data from the meter", "warn");
+  else setStatus("ESP32 connected, receiving data", "ok");
+  $("card").classList.toggle("stale", !!m && m.stale);
+  if (!m) return;
+  const unit = document.createElement("small");
+  unit.textContent = " VA";
+  $("power").replaceChildren(m.apparent_power_va.toLocaleString(), unit);
+  $("current").textContent = m.current_a + " A";
+  $("tariff").textContent = TARIFFS[m.tariff];
+  $("peak").textContent = kwh(m.peak_index_wh);
+  $("offpeak").textContent = kwh(m.off_peak_index_wh);
+  $("time").textContent = "Measured " + ago(m.age_s) + " (" + new Date(m.measured_at * 1000).toLocaleString() + ")";
+}
+async function refresh() {
+  try {
+    const response = await fetch("api/latest", {signal: AbortSignal.timeout(5000)});
+    if (!response.ok) throw new Error(response.status);
+    show(await response.json());
+  } catch (error) {
+    setStatus("Energy Hub server unreachable", "bad");
+    $("card").classList.add("stale");
+  }
+  setTimeout(refresh, 2000);
+}
+refresh();
+</script>
+</body>
+</html>
