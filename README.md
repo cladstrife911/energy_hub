@@ -5,7 +5,7 @@ electricity meter reader. A single Python application, in a single container, pr
 
 - an MQTT broker on port **1883**, which the ESP32 publishes to
 - a web page on port **8080**, showing the latest measurement (refreshed every 2 seconds)
-  and a graph of the average power over the last 24 hours, per 30-minute slot
+  and two graphs of the average power: the last 24 hours, and the full history
 
 <img src="docs/web_ui.png" alt="Web page showing the latest measurement" width="420">
 
@@ -35,7 +35,7 @@ Set these in a `.env` file next to `compose.yaml`:
 | `WEB_PUBLISH_PORT` | `8080` | Port of the web page on the server |
 | `MQTT_TOPIC_PREFIX` | `AntoineHome` | Must match `sMqttMainTopic` in the firmware (`main/MqttSub.c`) |
 | `SENSECRAFT_TOKEN` | empty | Token required by `/api/sensecraft`. Set it before exposing that address to the internet |
-| `TZ` | `Europe/Paris` | Time zone of the date and time in `/api/sensecraft` |
+| `TZ` | `Europe/Paris` | Time zone of the days in the full history, and of the date and time in `/api/sensecraft` |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`... |
 
 ## MQTT topics
@@ -59,6 +59,17 @@ The ESP32 publishes a batch every 10 seconds, under `<prefix>/TIC/`:
 progress. `average_va` is `null` for a slot without any measurement.
 
 `GET /api/sensecraft` returns the same information for a SenseCraft HMI display, see below.
+
+`GET /api/history/full` returns everything since the first measurement. `unit` depends on the duration:
+
+| History | One column per |
+|---|---|
+| up to 30 hours | 30 minutes (`slot`) |
+| up to 7 days | 3 hours (`3_hours`) |
+| up to 60 days | `day` |
+| up to 420 days | `week` |
+| up to 5 years | `month` |
+| longer | `year` |
 
 ## SenseCraft HMI display
 
@@ -90,8 +101,8 @@ for the plain numbers).
 ## Data
 
 Averages are kept in a SQLite database in the `data` Docker volume, so they survive restarts and updates.
-`docker compose down -v` deletes them. Slots older than 24 hours are kept but not displayed (about 17,500
-small rows per year).
+`docker compose down -v` deletes them. Nothing is ever deleted: expect less than
+1 MB per year. The last peak and off-peak indexes of each half hour are stored too, but not displayed yet.
 
 ## Limitations
 
