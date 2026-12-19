@@ -18,6 +18,7 @@ def main():
         mqtt_port=int(os.environ.get("MQTT_PORT", "1883")),
         topic_prefix=os.environ.get("MQTT_TOPIC_PREFIX", "AntoineHome"),
         db_path=os.environ.get("DB_PATH", "data/energy_hub.db"),
+        sensecraft_token=os.environ.get("SENSECRAFT_TOKEN", ""),
     )
     web.run_app(
         app,

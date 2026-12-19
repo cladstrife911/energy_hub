@@ -1,4 +1,4 @@
-from energy_hub.store import MeasurementStore
+from energy_hub.store import DEVICE_TIMEOUT_S, MEASUREMENT_STALE_S, MeasurementStore
 
 VALUES = {"HCHC": 12345678, "HCHP": 23456789, "IINST": 4, "PTEC": 1, "PAPP": 920}
 
@@ -54,7 +54,7 @@ def test_incomplete_batch_is_rejected_and_not_mixed_with_next():
 def test_meter_error_keeps_last_measurement_until_stale():
     store, clock = make()
     send(store, VALUES, 0)
-    clock.now += 31
+    clock.now += MEASUREMENT_STALE_S + 1
     send(store, {}, 1)
     result = store.snapshot()
     assert result["device_online"]
@@ -66,7 +66,7 @@ def test_device_goes_offline():
     store, clock = make()
     send(store, {}, 1)
     assert store.snapshot()["device_online"]
-    clock.now += 21
+    clock.now += DEVICE_TIMEOUT_S + 1
     assert not store.snapshot()["device_online"]
 
 

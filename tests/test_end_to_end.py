@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 import paho.mqtt.client as mqtt
@@ -41,7 +42,7 @@ def hub(tmp_path):
     mqtt_port, web_port = free_port(), free_port()
     env = {**os.environ, "MQTT_HOST": "127.0.0.1", "WEB_HOST": "127.0.0.1",
            "MQTT_PORT": str(mqtt_port), "WEB_PORT": str(web_port), "MQTT_TOPIC_PREFIX": "AntoineHome",
-           "DB_PATH": str(tmp_path / "hub.db")}
+           "DB_PATH": str(tmp_path / "hub.db"), "SENSECRAFT_TOKEN": "secret"}
     process = subprocess.Popen([sys.executable, "-m", "energy_hub"], env=env)
     try:
         wait_until(lambda: get(web_port, "/healthz"))
@@ -111,3 +112,19 @@ def test_clean_stop_with_connected_client(hub):
     process.send_signal(signal.SIGTERM)
     assert process.wait(8) == 0
     client.loop_stop()
+
+
+def test_sensecraft_api(hub):
+    _, web_port, _ = hub
+    url = f"http://127.0.0.1:{web_port}/api/sensecraft"
+    for headers in ({}, {"Authorization": "Bearer wrong"}):
+        with pytest.raises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=2)
+        assert error.value.code == 401
+    request = urllib.request.Request(url, headers={"Authorization": "Bearer secret"})
+    with urllib.request.urlopen(request, timeout=2) as response:
+        assert response.headers["Access-Control-Allow-Origin"] == "*"
+        assert json.load(response)[0]["status"] == "ESP32 offline"
+    preflight = urllib.request.Request(url, method="OPTIONS")
+    with urllib.request.urlopen(preflight, timeout=2) as response:
+        assert response.headers["Access-Control-Allow-Headers"] == "Authorization"

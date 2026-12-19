@@ -34,11 +34,13 @@ Set these in a `.env` file next to `compose.yaml`:
 |---|---|---|
 | `WEB_PUBLISH_PORT` | `8080` | Port of the web page on the server |
 | `MQTT_TOPIC_PREFIX` | `AntoineHome` | Must match `sMqttMainTopic` in the firmware (`main/MqttSub.c`) |
+| `SENSECRAFT_TOKEN` | empty | Token required by `/api/sensecraft`. Set it before exposing that address to the internet |
+| `TZ` | `Europe/Paris` | Time zone of the date and time in `/api/sensecraft` |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`... |
 
 ## MQTT topics
 
-The ESP32 publishes a batch every 5 seconds, under `<prefix>/TIC/`:
+The ESP32 publishes a batch every 10 seconds, under `<prefix>/TIC/`:
 
 | Topic | Value |
 |---|---|
@@ -55,6 +57,35 @@ The ESP32 publishes a batch every 5 seconds, under `<prefix>/TIC/`:
 
 `GET /api/history` returns the average apparent power of the last 48 half-hour slots, the last one being in
 progress. `average_va` is `null` for a slot without any measurement.
+
+`GET /api/sensecraft` returns the same information for a SenseCraft HMI display, see below.
+
+## SenseCraft HMI display
+
+`/api/sensecraft` can be used as an external API on the canvas of [SenseCraft HMI](https://sensecraft.seeed.cc/hmi):
+
+```json
+[{"status": "OK", "power": "2190 VA", "current": "9 A", "tariff": "HP",
+  "peak_index": "47382.0 kWh", "off_peak_index": "33950.5 kWh",
+  "average_24h": "640 VA", "highest_24h": "2310 VA", "date": "19/12/26", "time": "15:37",
+  "power_va": 2190, "current_a": 9, "peak_index_kwh": 47382.0, "off_peak_index_kwh": 33950.5,
+  "average_24h_va": 640, "highest_24h_va": 2310}]
+```
+
+`status` is `OK`, `No meter data` or `ESP32 offline`. In the last two cases the last known values are still
+returned: show `date` and `time` on the display to know how old they are. Missing values are `--` (or `null`
+for the plain numbers).
+
+1. Make the address reachable from the internet if SenseCraft cannot read it on your local network. Create a
+   token, then expose **only the path `/api/sensecraft`**, over HTTPS, in your reverse proxy:
+   ```
+   echo "SENSECRAFT_TOKEN=$(openssl rand -hex 24)" >> .env
+   docker compose up -d
+   ```
+   Never forward port 1883 or the other paths: they have no password.
+2. On the canvas, add an external API with the URL `https://<your domain>/api/sensecraft`
+3. If you set a token, enter this in the headers: `{"Authorization": "Bearer <token>"}`
+4. Press Test and tick the fields to display.
 
 ## Data
 
