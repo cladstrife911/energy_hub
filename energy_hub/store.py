@@ -20,9 +20,10 @@ MEASUREMENT_STALE_S = 30
 
 
 class MeasurementStore:
-    def __init__(self, topic_prefix, clock=time.time):
+    def __init__(self, topic_prefix, clock=time.time, on_measurement=None):
         self._base = f"{topic_prefix}/TIC/"
         self._clock = clock
+        self._on_measurement = on_measurement
         self._pending = {}
         self._latest = None
         self._measured_at = None
@@ -49,6 +50,8 @@ class MeasurementStore:
         if value == 0 and all(field in batch for field in FIELDS):
             self._latest = batch
             self._measured_at = self._last_seen
+            if self._on_measurement is not None:
+                self._on_measurement(self._measured_at, batch["PAPP"])
 
     def snapshot(self):
         now = self._clock()

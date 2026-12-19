@@ -9,8 +9,13 @@ services:
     environment:
       MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-AntoineHome}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - data:/data # Power history
     logging:
       driver: json-file
       options:
         max-size: 10m
         max-file: "3"
+
+volumes:
+  data:

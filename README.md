@@ -5,6 +5,7 @@ electricity meter reader. A single Python application, in a single container, pr
 
 - an MQTT broker on port **1883**, which the ESP32 publishes to
 - a web page on port **8080**, showing the latest measurement (refreshed every 2 seconds)
+  and a graph of the average power over the last 24 hours, per 30-minute slot
 
 <img src="docs/web_ui.png" alt="Web page showing the latest measurement" width="420">
 
@@ -52,12 +53,22 @@ The ESP32 publishes a batch every 5 seconds, under `<prefix>/TIC/`:
 
 `GET /api/latest` returns the latest measurement as JSON. `measurement` is `null` until one is received.
 
+`GET /api/history` returns the average apparent power of the last 48 half-hour slots, the last one being in
+progress. `average_va` is `null` for a slot without any measurement.
+
+## Data
+
+Averages are kept in a SQLite database in the `data` Docker volume, so they survive restarts and updates.
+`docker compose down -v` deletes them. Slots older than 24 hours are kept but not displayed (about 17,500
+small rows per year).
+
 ## Limitations
 
 - **Keep it on your home network.** Neither the broker nor the web page asks for a password, because the
   firmware does not send MQTT credentials. Do not expose these ports to the internet.
-- Only the latest measurement is kept, in memory. It is lost when the container restarts, until the ESP32
-  publishes again. There is no history.
+- Averages only cover the measurements received: if the ESP32 was offline for part of a slot, that part is
+  ignored.
+- The latest measurement is only in memory: after a restart, it is empty until the ESP32 publishes again.
 - One ESP32 is supported.
 
 ## Development

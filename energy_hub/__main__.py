@@ -17,6 +17,7 @@ def main():
         mqtt_host=os.environ.get("MQTT_HOST", "0.0.0.0"),
         mqtt_port=int(os.environ.get("MQTT_PORT", "1883")),
         topic_prefix=os.environ.get("MQTT_TOPIC_PREFIX", "AntoineHome"),
+        db_path=os.environ.get("DB_PATH", "data/energy_hub.db"),
     )
     web.run_app(
         app,

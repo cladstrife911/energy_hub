@@ -7,8 +7,10 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY energy_hub ./energy_hub
 
-RUN useradd --system --no-create-home app
+RUN useradd --system --no-create-home app && mkdir /data && chown app /data
 USER app
+ENV DB_PATH=/data/energy_hub.db
+VOLUME /data
 
 EXPOSE 1883 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \

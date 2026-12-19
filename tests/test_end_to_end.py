@@ -37,10 +37,11 @@ def wait_until(check, timeout=10):
 
 
 @pytest.fixture
-def hub():
+def hub(tmp_path):
     mqtt_port, web_port = free_port(), free_port()
     env = {**os.environ, "MQTT_HOST": "127.0.0.1", "WEB_HOST": "127.0.0.1",
-           "MQTT_PORT": str(mqtt_port), "WEB_PORT": str(web_port), "MQTT_TOPIC_PREFIX": "AntoineHome"}
+           "MQTT_PORT": str(mqtt_port), "WEB_PORT": str(web_port), "MQTT_TOPIC_PREFIX": "AntoineHome",
+           "DB_PATH": str(tmp_path / "hub.db")}
     process = subprocess.Popen([sys.executable, "-m", "energy_hub"], env=env)
     try:
         wait_until(lambda: get(web_port, "/healthz"))
@@ -84,6 +85,8 @@ def test_measurement_reaches_api(hub):
     measurement = wait_power(web_port, 640)
     assert measurement["tariff"] == "peak"
     assert measurement["peak_index_wh"] == 222000
+    slots = json.loads(get(web_port, "/api/history"))["slots"]
+    assert [s["average_va"] for s in slots if s["samples"]] == [640]
     client.disconnect()
     client.loop_stop()
 
