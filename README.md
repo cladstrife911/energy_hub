@@ -6,6 +6,8 @@ electricity meter reader. A single Python application, in a single container, pr
 - an MQTT broker on port **1883**, which the ESP32 publishes to
 - a web page on port **8080**, showing the latest measurement (refreshed every 2 seconds)
 
+<img src="docs/web_ui.png" alt="Web page showing the latest measurement" width="420">
+
 ## Run with Docker
 
 ```
