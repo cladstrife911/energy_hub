@@ -8,6 +8,8 @@ services:
       - "${WEB_PUBLISH_PORT:-8080}:8080" # Web UI
     environment:
       MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-AntoineHome}
+      TZ: ${TZ:-Europe/Paris} # Date and time shown on the SenseCraft display
+      SENSECRAFT_TOKEN: ${SENSECRAFT_TOKEN:-} # Protects /api/sensecraft (open when empty)
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
       - data:/data # Power history
