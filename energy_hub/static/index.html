@@ -6,8 +6,8 @@
 <title>Energy Hub</title>
 <link rel="icon" href="data:,">
 <style>
-:root{color-scheme:light dark;--bg:#f2f4f7;--card:#fff;--text:#17202b;--muted:#5b6673;--line:#dde2e8;--ok:#18794e;--warn:#9a5b00;--bad:#c02b2b}
-@media(prefers-color-scheme:dark){:root{--bg:#12161b;--card:#1b2128;--text:#e9edf2;--muted:#9aa6b3;--line:#2d3640;--ok:#4cc38a;--warn:#f0b04a;--bad:#ff7b72}}
+:root{color-scheme:light dark;--bg:#f2f4f7;--card:#fff;--text:#17202b;--muted:#5b6673;--line:#dde2e8;--ok:#18794e;--warn:#9a5b00;--bad:#c02b2b;--series:#257de0}
+@media(prefers-color-scheme:dark){:root{--bg:#12161b;--card:#1b2128;--text:#e9edf2;--muted:#9aa6b3;--line:#2d3640;--ok:#4cc38a;--warn:#f0b04a;--bad:#ff7b72;--series:#338ced}}
 *{box-sizing:border-box}
 body{margin:0;padding:24px 16px;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}
 main{max-width:560px;margin:auto}
@@ -23,6 +23,25 @@ dl div{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border
 dt{color:var(--muted)}dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 #time{margin:16px 0 0;color:var(--muted);font-size:.9rem}
 .stale #power,.stale dd{opacity:.5}
+h2{font-size:1rem;margin:0}
+.card+.card{margin-top:16px}
+#chart{position:relative;margin-top:12px}
+#chart svg{display:block;width:100%;height:220px;border-radius:4px}
+#chart text{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+#chart .cap{fill:var(--text);font-weight:600}
+#chart .grid{stroke:var(--line);shape-rendering:crispEdges}
+#chart .bar{fill:var(--series)}
+#chart .bar.partial{opacity:.5}
+#chart .band{fill:var(--text);opacity:.07}
+#tip{position:absolute;top:0;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:.85rem;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+#tip strong{display:block;font-size:1rem}
+#tip span{color:var(--muted)}
+#note{margin:8px 0 0}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--muted);font-size:.9rem}
+table{width:100%;border-collapse:collapse;margin-top:8px;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{padding:6px 0;border-bottom:1px solid var(--line);text-align:left}
+th:last-child,td:last-child{text-align:right}
 </style>
 </head>
 <body>
@@ -39,6 +58,15 @@ dt{color:var(--muted)}dd{margin:0;font-weight:600;text-align:right;font-variant-
 <div><dt>Off-peak index (HC)</dt><dd id="offpeak">–</dd></div>
 </dl>
 <p id="time">No measurement received yet</p>
+</section>
+<section class="card">
+<h2>Average power, last 24 hours</h2>
+<div class="label">Apparent power per 30-minute slot, in VA</div>
+<div id="chart"><svg id="plot" role="img" tabindex="0" aria-label="Loading"></svg><div id="tip" role="status" hidden></div></div>
+<p class="label" id="note" hidden></p>
+<details><summary>Show as a table</summary>
+<table><thead><tr><th scope="col">Slot</th><th scope="col">Average (VA)</th></tr></thead><tbody id="rows"></tbody></table>
+</details>
 </section>
 </main>
 <script>
@@ -85,6 +113,131 @@ async function refresh() {
   setTimeout(refresh, 2000);
 }
 refresh();
+
+/* 24-hour graph */
+const PLOT = {height: 220, top: 22, bottom: 24, left: 46, right: 4};
+let history24 = null, selected = null;
+
+const clock = seconds => new Date(seconds * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+const day = seconds => new Date(seconds * 1000).toLocaleDateString([], {weekday: "short", day: "numeric"});
+const slotName = s => clock(s.start) + " – " + clock(s.start + history24.slot_s);
+const va = value => value === null ? "No data" : value.toLocaleString() + " VA";
+
+function el(name, attributes, text) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", name);
+  for (const key in attributes) node.setAttribute(key, attributes[key]);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+/* Clean step giving at most 4 intervals */
+function tickStep(max) {
+  const rough = Math.max(max, 100) / 4, power = 10 ** Math.floor(Math.log10(rough));
+  return [1, 2, 2.5, 5, 10].map(m => m * power).find(step => step >= rough && Number.isInteger(step));
+}
+function geometry() {
+  const width = $("chart").clientWidth;
+  return {width, band: (width - PLOT.left - PLOT.right) / history24.slots.length};
+}
+function draw() {
+  if (!history24) return;
+  const {width, band} = geometry(), slots = history24.slots;
+  const known = slots.filter(s => s.average_va !== null);
+  const highest = known.reduce((a, s) => !a || s.average_va > a.average_va ? s : a, null);
+  const step = tickStep(highest ? highest.average_va : 0);
+  const max = Math.max(1, Math.ceil((highest ? highest.average_va : 0) / step)) * step;
+  const base = PLOT.height - PLOT.bottom;
+  const y = value => base - value / max * (base - PLOT.top);
+  const nodes = [];
+
+  for (let tick = 0; tick <= max; tick += step) {
+    const line = Math.round(y(tick)) + .5;
+    nodes.push(el("line", {class: "grid", x1: PLOT.left, x2: width - PLOT.right, y1: line, y2: line}));
+    nodes.push(el("text", {x: PLOT.left - 8, y: line + 4, "text-anchor": "end"}, tick.toLocaleString()));
+  }
+  if (selected !== null)
+    nodes.push(el("rect", {class: "band", x: PLOT.left + selected * band, y: PLOT.top, width: band, height: base - PLOT.top}));
+  slots.forEach((s, i) => {
+    const x = PLOT.left + i * band, time = new Date(s.start * 1000);
+    if (time.getMinutes() === 0 && time.getHours() % 6 === 0) {
+      const at = Math.min(Math.max(x, PLOT.left + 16), width - 20);
+      nodes.push(el("text", {x: at, y: PLOT.height - 6, "text-anchor": "middle"}, clock(s.start)));
+    }
+    if (!s.average_va) return;
+    const w = Math.min(band - 2, 24), left = x + (band - w) / 2, top = y(s.average_va);
+    const r = Math.min(4, w / 2, base - top);
+    nodes.push(el("path", {class: s.in_progress ? "bar partial" : "bar",
+      d: `M${left},${base}V${top + r}Q${left},${top} ${left + r},${top}H${left + w - r}Q${left + w},${top} ${left + w},${top + r}V${base}Z`}));
+  });
+  if (highest && selected === null) {
+    const x = PLOT.left + (slots.indexOf(highest) + .5) * band;
+    nodes.push(el("text", {class: "cap", x: Math.min(Math.max(x, PLOT.left + 30), width - 34), y: y(highest.average_va) - 6, "text-anchor": "middle"}, va(highest.average_va)));
+  }
+  $("plot").setAttribute("viewBox", `0 0 ${width} ${PLOT.height}`);
+  $("plot").setAttribute("aria-label", highest
+    ? `Column chart of the average power over 24 hours. Highest: ${va(highest.average_va)}, ${slotName(highest)}. Use the arrow keys to read each slot.`
+    : "Column chart of the average power over 24 hours. No data yet.");
+  $("plot").replaceChildren(...nodes);
+
+  const missing = slots.filter(s => s.average_va === null).length;
+  $("note").hidden = missing === 0;
+  $("note").textContent = known.length ? `No data for ${missing} of the ${slots.length} slots.` : "The graph will fill in as measurements arrive.";
+  showTip();
+}
+function showTip() {
+  const tip = $("tip");
+  tip.hidden = selected === null;
+  if (tip.hidden) return;
+  const s = history24.slots[selected], {width, band} = geometry();
+  const value = document.createElement("strong"), label = document.createElement("span");
+  value.textContent = va(s.average_va);
+  label.textContent = day(s.start) + ", " + slotName(s) + (s.in_progress ? " (in progress)" : "");
+  tip.replaceChildren(value, label);
+  const x = PLOT.left + (selected + .5) * band;
+  const left = x < width / 2 ? x + 12 : x - 12 - tip.offsetWidth;
+  tip.style.left = Math.max(0, Math.min(left, width - tip.offsetWidth)) + "px";
+}
+function select(index) {
+  if (index === selected) return;
+  selected = index;
+  draw();
+}
+function fillTable() {
+  $("rows").replaceChildren(...[...history24.slots].reverse().map(s => {
+    const row = document.createElement("tr");
+    for (const text of [day(s.start) + ", " + slotName(s) + (s.in_progress ? " (in progress)" : ""), s.average_va === null ? "No data" : s.average_va.toLocaleString()])
+      row.appendChild(document.createElement("td")).textContent = text;
+    return row;
+  }));
+}
+function pick(event) {
+  if (!history24) return;
+  const {band} = geometry();
+  const index = Math.floor((event.clientX - $("plot").getBoundingClientRect().left - PLOT.left) / band);
+  select(Math.max(0, Math.min(index, history24.slots.length - 1)));
+}
+$("plot").addEventListener("pointermove", pick);
+$("plot").addEventListener("pointerdown", pick);
+$("plot").addEventListener("pointerleave", event => { if (event.pointerType === "mouse") select(null); });
+$("plot").addEventListener("blur", () => select(null));
+$("plot").addEventListener("keydown", event => {
+  if (!history24) return;
+  const last = history24.slots.length - 1, now = selected === null ? last + 1 : selected;
+  const target = {ArrowLeft: now - 1, ArrowRight: now + 1, Home: 0, End: last}[event.key];
+  if (event.key === "Escape") select(null);
+  else if (target !== undefined) { event.preventDefault(); select(Math.max(0, Math.min(target, last))); }
+});
+async function refreshHistory() {
+  try {
+    const response = await fetch("api/history", {signal: AbortSignal.timeout(5000)});
+    if (!response.ok) throw new Error(response.status);
+    history24 = await response.json();
+    draw();
+    fillTable();
+  } catch (error) { /* keep the previous graph, the status line reports the outage */ }
+  setTimeout(refreshHistory, 30000);
+}
+new ResizeObserver(draw).observe($("chart"));
+refreshHistory();
 </script>
 </body>
 </html>
